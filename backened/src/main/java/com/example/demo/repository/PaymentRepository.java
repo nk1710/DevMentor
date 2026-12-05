@@ -13,10 +13,13 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     Optional<Payment> findByRazorpayOrderId(String razorpayOrderId);
 
-    /** Row lock so the client callback and the webhook cannot finalize the same order twice. */
+    /**
+     * Row lock so the client callback and the webhook cannot finalize the same order twice.
+     * Locks only the payment row: PostgreSQL rejects FOR UPDATE on outer-joined tables.
+     * Callers run in a transaction, so user/mentor/slot load lazily.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT p FROM Payment p LEFT JOIN FETCH p.user LEFT JOIN FETCH p.mentor LEFT JOIN FETCH p.slot "
-         + "WHERE p.razorpayOrderId = :orderId")
+    @Query("SELECT p FROM Payment p WHERE p.razorpayOrderId = :orderId")
     Optional<Payment> findByOrderIdForUpdate(@Param("orderId") String orderId);
 
     @Query("SELECT p FROM Payment p LEFT JOIN FETCH p.user LEFT JOIN FETCH p.mentor WHERE p.status = :status ORDER BY p.id DESC")

@@ -25,8 +25,8 @@ public class StoredFile {
     private String originalName;
     private long size;
 
-    @Lob
-    @Basic(fetch = FetchType.LAZY)
+    // A plain binary column (bytea on PostgreSQL, mediumblob on MySQL), not @Lob,
+    // which PostgreSQL would store as a separate large object.
     @Column(nullable = false, length = 6 * 1024 * 1024)
     private byte[] data;
 
