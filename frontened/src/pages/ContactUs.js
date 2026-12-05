@@ -1,18 +1,28 @@
 import React, { useState } from 'react';
+import { errorMessage, sendContactMessage } from '../services/api';
+import { toast } from '../components/Toast';
 
 function ContactUs() {
   const [form, setForm] = useState({
     name: '', email: '', subject: '', message: ''
   });
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
 
-  const handleSubmit = () => {
-    if (!form.name || !form.email || !form.message) {
-      alert('Sab fields bharo!');
+  const handleSubmit = async () => {
+    if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
+      toast.error('Please fill in your name, email and message.');
       return;
     }
-    // Future me email API lagayenge
-    setSubmitted(true);
+    setSending(true);
+    try {
+      await sendContactMessage(form);
+      setSubmitted(true);
+      setForm({ name: '', email: '', subject: '', message: '' });
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not send your message. Please email us directly.'));
+    }
+    setSending(false);
   };
 
   return (
@@ -147,7 +157,7 @@ function ContactUs() {
                 </label>
                 <textarea
                   rows={5}
-                  placeholder="Apna message yahan likhein..."
+                  placeholder="Write your message here..."
                   value={form.message}
                   onChange={e => setForm({...form, message: e.target.value})}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
@@ -156,8 +166,9 @@ function ContactUs() {
 
               <button
                 onClick={handleSubmit}
-                className="w-full py-4 bg-indigo-600 rounded-xl font-semibold hover:bg-indigo-700 transition">
-                Send Message 📨
+                disabled={sending}
+                className="w-full py-4 bg-indigo-600 rounded-xl font-semibold hover:bg-indigo-700 transition disabled:opacity-50">
+                {sending ? 'Sending...' : 'Send Message 📨'}
               </button>
             </div>
           )}

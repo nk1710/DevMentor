@@ -1,22 +1,16 @@
 package com.example.demo.controller;
 
-import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.*;
-import com.example.demo.config.JwtUtil;
-import com.example.demo.dto.LoginRequest;
-import com.example.demo.dto.LoginResponse;
+import com.example.demo.dto.*;
 import com.example.demo.entity.College;
 import com.example.demo.entity.CollegeSession;
-import com.example.demo.entity.Mentor;
-import com.example.demo.repository.CollegeRepository;
-import com.example.demo.repository.MentorRepository;
+import com.example.demo.security.AuthPrincipal;
+import com.example.demo.service.AccountService;
 import com.example.demo.service.CollegeService;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
 import java.util.List;
 import java.util.Map;
 
@@ -24,244 +18,94 @@ import java.util.Map;
 @RequestMapping("/api/colleges")
 public class CollegeController {
 
-    @Autowired
-    private CollegeService collegeService;
+    private final AccountService accounts;
+    private final CollegeService colleges;
 
-    @Autowired
-    private CollegeRepository collegeRepository;
-
-    @Autowired
-    private MentorRepository mentorRepository;
-
-    @Autowired
-    private JwtUtil jwtUtil;
-
-    @Value("${cookie.secure}")
-    private boolean cookieSecure;
-
-    @Value("${cookie.same-site}")
-    private String cookieSameSite;
+    public CollegeController(AccountService accounts, CollegeService colleges) {
+        this.accounts = accounts;
+        this.colleges = colleges;
+    }
 
     @PostMapping("/register")
-    public ResponseEntity<?> register(@Valid @RequestBody College college) {
-        try {
-            College saved = collegeService.register(college);
-            saved.setPassword(null);
-            return ResponseEntity.ok(saved);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            return ResponseEntity.badRequest()
-                .body("Failed: " + e.getMessage());
-        }
+    public ResponseEntity<Map<String, Object>> register(@RequestBody RegisterRequests.College req) {
+        College c = accounts.registerCollege(req);
+        return ResponseEntity.status(201).body(Map.of("id", c.getId(), "name", c.getName(), "email", c.getEmail(),
+                "emailVerified", c.isVerified()));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
-        College college = collegeService.login(
-            request.getEmail(),
-            request.getPassword()
-        );
-        if (college == null) {
-            return ResponseEntity.status(401)
-                .body("Invalid credentials");
-        }
-        String token = jwtUtil.generateToken(
-            college.getEmail(),
-            "COLLEGE",
-            college.getId()
-        );
-
-        ResponseCookie cookie = ResponseCookie.from("token", token)
-            .httpOnly(true)
-            .secure(cookieSecure)
-            .sameSite(cookieSameSite)
-            .path("/")
-            .maxAge(86400)
-            .build();
-
-        return ResponseEntity.ok()
-            .header(HttpHeaders.SET_COOKIE, cookie.toString())
-            .body(new LoginResponse(
-                college.getId(),
-                college.getName(),
-                college.getEmail(),
-                "COLLEGE",
-                token
-            ));
+    public LoginResponse login(@Valid @RequestBody LoginRequest req) {
+        return accounts.login(AuthPrincipal.COLLEGE, req.email(), req.password());
     }
 
     @GetMapping("/all")
-    public List<College> getAllColleges() {
-        return collegeService.getAllColleges();
+    public List<Map<String, Object>> all() {
+        return colleges.all();
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<?> getCollegeById(@PathVariable Long id) {
-        College college = collegeService.getCollegeById(id);
-        if (college == null) return ResponseEntity.status(404).body("College not found");
-        return ResponseEntity.ok(college);
+    public Map<String, Object> get(@AuthenticationPrincipal AuthPrincipal me, @PathVariable Long id) {
+        return colleges.get(me, id);
     }
 
+    @PutMapping("/profile/{id}")
+    public Map<String, Object> updateProfile(@AuthenticationPrincipal AuthPrincipal me, @PathVariable Long id,
+                                             @RequestBody ProfileRequests.College req) {
+        return colleges.updateProfile(me, id, req);
+    }
+
+    /** Admin: activate / change a plan after payment is received. */
     @PutMapping("/upgrade/{id}")
-    public ResponseEntity<?> upgradePlan(
-            @PathVariable Long id,
-            @RequestParam String plan,
-            @RequestParam String expiry) {
-        College updated = collegeService.upgradePlan(id, plan, expiry);
-        if (updated == null)
-            return ResponseEntity.badRequest().body("Not found");
-        return ResponseEntity.ok(updated);
+    public Map<String, Object> upgrade(@PathVariable Long id, @RequestParam String plan,
+                                       @RequestParam(required = false) String expiry) {
+        return colleges.setPlan(id, plan, expiry);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> deleteCollege(@PathVariable Long id) {
-        collegeService.deleteCollege(id);
-        return ResponseEntity.ok("Deleted");
+    public Map<String, String> delete(@PathVariable Long id) {
+        colleges.delete(id);
+        return Map.of("result", "DELETED");
     }
 
     @PostMapping("/{collegeId}/sessions/book/{mentorId}")
-    public ResponseEntity<?> bookSession(
-            Authentication auth,
-            @PathVariable Long collegeId,
-            @PathVariable Long mentorId,
-            @Valid @RequestBody CollegeSession session) {
-        if (!isCollegeOwner(auth, collegeId)) {
-            return ResponseEntity.status(403).body("Access denied");
-        }
-        CollegeSession saved = collegeService
-            .bookSession(collegeId, mentorId, session);
-        if (saved == null)
-            return ResponseEntity.badRequest().body("Booking failed");
-        return ResponseEntity.ok(saved);
+    public CollegeSession book(@AuthenticationPrincipal AuthPrincipal me, @PathVariable Long collegeId,
+                               @PathVariable Long mentorId, @RequestBody CollegeSessionRequest req) {
+        return colleges.book(me, collegeId, mentorId, req);
     }
 
     @GetMapping("/{collegeId}/sessions")
-    public ResponseEntity<?> getCollegeSessions(
-            Authentication auth,
-            @PathVariable Long collegeId) {
-        if (!canAccessCollege(auth, collegeId)) {
-            return ResponseEntity.status(403).body("Access denied");
-        }
-        return ResponseEntity.ok(collegeService.getCollegeSessions(collegeId));
+    public List<CollegeSession> sessions(@AuthenticationPrincipal AuthPrincipal me, @PathVariable Long collegeId) {
+        return colleges.forCollege(me, collegeId);
     }
 
     @GetMapping("/sessions/all")
-    public List<CollegeSession> getAllSessions() {
-        return collegeService.getAllSessions();
+    public List<CollegeSession> allSessions() {
+        return colleges.allSessions();
     }
 
     @PutMapping("/sessions/{sessionId}/status")
-    public ResponseEntity<?> updateStatus(
-            Authentication auth,
-            @PathVariable Long sessionId,
-            @RequestParam String status) {
-        if (!isAdmin(auth)) {
-            return ResponseEntity.status(403).body("Access denied");
-        }
-        CollegeSession updated = collegeService
-            .updateSessionStatus(sessionId, status);
-        if (updated == null)
-            return ResponseEntity.badRequest().body("Not found");
-        return ResponseEntity.ok(updated);
+    public CollegeSession status(@PathVariable Long sessionId, @RequestParam String status) {
+        return colleges.adminSetStatus(sessionId, status);
     }
 
     @PutMapping("/sessions/{sessionId}/questions")
-    public ResponseEntity<?> addQuestions(
-            Authentication auth,
-            @PathVariable Long sessionId,
-            @RequestParam String questions) {
-        if (!isAdmin(auth)) {
-            return ResponseEntity.status(403).body("Access denied");
-        }
-        CollegeSession updated = collegeService
-            .addQuestions(sessionId, questions);
-        if (updated == null)
-            return ResponseEntity.badRequest().body("Not found");
-        return ResponseEntity.ok(updated);
-    }
-
-    @PostMapping("/{collegeId}/payment/create")
-    public ResponseEntity<?> createPayment(
-            Authentication auth,
-            @PathVariable Long collegeId,
-            @RequestParam String plan) {
-        if (!isCollegeOwner(auth, collegeId)) {
-            return ResponseEntity.status(403).body("Access denied");
-        }
-        Map<String, Object> order = collegeService
-            .createPaymentOrder(collegeId, plan);
-        return ResponseEntity.ok(order);
-    }
-
-    @PostMapping("/{collegeId}/payment/success")
-    public ResponseEntity<?> paymentSuccess(
-            Authentication auth,
-            @PathVariable Long collegeId,
-            @RequestParam String plan,
-            @RequestParam String paymentId) {
-        if (!isCollegeOwner(auth, collegeId)) {
-            return ResponseEntity.status(403).body("Access denied");
-        }
-        College college = collegeService
-            .activatePlan(collegeId, plan, paymentId);
-        if (college == null)
-            return ResponseEntity.badRequest().body("Activation failed");
-        return ResponseEntity.ok(college);
+    public CollegeSession questions(@AuthenticationPrincipal AuthPrincipal me, @PathVariable Long sessionId,
+                                    @RequestBody TextRequest req) {
+        return colleges.setQuestions(me, sessionId, req == null ? null : req.text());
     }
 
     @PutMapping("/sessions/{sessionId}/confirm")
-    public ResponseEntity<?> confirmSession(
-            Authentication auth,
-            @PathVariable Long sessionId) {
-        if (!isAdmin(auth)) {
-            return ResponseEntity.status(403).body("Access denied");
-        }
-        CollegeSession updated = collegeService
-            .updateSessionStatus(sessionId, "CONFIRMED");
-        if (updated == null)
-            return ResponseEntity.status(404).body("Session not found");
-        return ResponseEntity.ok(updated);
+    public CollegeSession confirm(@AuthenticationPrincipal AuthPrincipal me, @PathVariable Long sessionId) {
+        return colleges.confirm(me, sessionId);
+    }
+
+    @PutMapping("/sessions/{sessionId}/cancel")
+    public CollegeSession cancel(@AuthenticationPrincipal AuthPrincipal me, @PathVariable Long sessionId) {
+        return colleges.cancel(me, sessionId);
     }
 
     @PutMapping("/sessions/{sessionId}/complete")
-    public ResponseEntity<?> completeSession(
-            Authentication auth,
-            @PathVariable Long sessionId) {
-        if (!isAdmin(auth)) {
-            return ResponseEntity.status(403).body("Access denied");
-        }
-        CollegeSession updated = collegeService
-            .updateSessionStatus(sessionId, "COMPLETED");
-        if (updated == null)
-            return ResponseEntity.status(404).body("Session not found");
-        return ResponseEntity.ok(updated);
-    }
-
-    private boolean isCollegeOwner(Authentication auth, Long collegeId) {
-        if (auth == null) return false;
-        String email = auth.getName();
-        boolean isAdmin = auth.getAuthorities().stream()
-            .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        if (isAdmin) return true;
-        College college = collegeRepository.findByEmail(email);
-        return college != null && college.getId().equals(collegeId);
-    }
-
-    private boolean canAccessCollege(Authentication auth, Long collegeId) {
-        if (auth == null) return false;
-        String email = auth.getName();
-        boolean isAdmin = auth.getAuthorities().stream()
-            .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-        if (isAdmin) return true;
-        College college = collegeRepository.findByEmail(email);
-        if (college != null && college.getId().equals(collegeId)) return true;
-        Mentor mentor = mentorRepository.findByEmail(email);
-        return mentor != null;
-    }
-
-    private boolean isAdmin(Authentication auth) {
-        return auth != null && auth.getAuthorities().stream()
-            .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    public CollegeSession complete(@AuthenticationPrincipal AuthPrincipal me, @PathVariable Long sessionId) {
+        return colleges.complete(me, sessionId);
     }
 }

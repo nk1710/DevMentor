@@ -1,39 +1,48 @@
+# Render Blueprint (free plan). Render Dashboard -> New -> Blueprint -> pick this repo.
+# Values marked sync:false are asked for when the Blueprint is created.
+# The database is external (e.g. Aiven free MySQL): Render's free databases are PostgreSQL only.
 services:
   - type: web
     name: devmentor-backend
-    env: docker
+    runtime: docker
     plan: free
     rootDir: backened
     dockerfilePath: ./Dockerfile
-    healthCheckPath: /health
+    healthCheckPath: /actuator/health
     envVars:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
+      # Free instances have 512 MB of memory.
+      - key: JAVA_OPTS
+        value: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -Duser.timezone=UTC"
+      - key: DB_POOL_MAX
+        value: "5"
+      - key: DB_POOL_MIN
+        value: "1"
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRATION
-        value: 86400000
-      - key: CORS_ALLOWED_ORIGINS
-        sync: false
-      - key: SPRING_DATASOURCE_URL
-        sync: false
-      - key: SPRING_DATASOURCE_USERNAME
-        sync: false
-      - key: SPRING_DATASOURCE_PASSWORD
-        sync: false
-      - key: RAZORPAY_KEY_ID
-        sync: false
-      - key: RAZORPAY_KEY_SECRET
-        sync: false
-      - key: AGORA_APP_ID
-        sync: false
-      - key: AGORA_APP_CERTIFICATE
-        sync: false
+        value: "86400000"
+      - { key: CORS_ALLOWED_ORIGINS, sync: false }
+      - { key: FRONTEND_URL, sync: false }
+      - { key: SUPPORT_EMAIL, sync: false }
+      - { key: SPRING_DATASOURCE_URL, sync: false }
+      - { key: SPRING_DATASOURCE_USERNAME, sync: false }
+      - { key: SPRING_DATASOURCE_PASSWORD, sync: false }
+      - { key: ADMIN_EMAIL, sync: false }
+      - { key: ADMIN_PASSWORD, sync: false }
+      - { key: RAZORPAY_KEY_ID, sync: false }
+      - { key: RAZORPAY_KEY_SECRET, sync: false }
+      - { key: RAZORPAY_WEBHOOK_SECRET, sync: false }
+      - { key: AGORA_APP_ID, sync: false }
+      - { key: AGORA_APP_CERTIFICATE, sync: false }
+      # Without an SMTP server keep mail off: new accounts are then verified automatically.
+      # To turn on email verification set MAIL_ENABLED=true and the MAIL_* values.
+      - { key: MAIL_ENABLED, value: "false" }
 
   - type: web
     name: devmentor-frontend
-    env: static
-    plan: free
+    runtime: static
     rootDir: frontened
     buildCommand: npm ci && npm run build
     staticPublishPath: build
@@ -41,10 +50,27 @@ services:
       - type: rewrite
         source: /*
         destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(self), microphone=(self), payment=(self), geolocation=()"
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https: wss:; img-src 'self' data: blob: https:; media-src 'self' blob:; worker-src 'self' blob:; frame-src https://checkout.razorpay.com https://api.razorpay.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
     envVars:
-      - key: REACT_APP_API_URL
-        sync: false
-      - key: REACT_APP_RAZORPAY_KEY_ID
-        sync: false
-      - key: REACT_APP_AGORA_APP_ID
-        sync: false
+      # Full backend URL ending in /api, e.g. https://devmentor-backend.onrender.com/api
+      - { key: REACT_APP_API_URL, sync: false }
+      - { key: REACT_APP_SUPPORT_EMAIL, sync: false }
+      - { key: REACT_APP_SUPPORT_PHONE, sync: false }

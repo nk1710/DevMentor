@@ -1,26 +1,13 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 
 function TermsAndConditions() {
-  const navigate = useNavigate();
 
   return (
     <div className="min-h-screen bg-[#0f172a] text-white">
 
-      <nav className="flex justify-between items-center px-10 py-5 border-b border-slate-800">
-        <div onClick={() => navigate('/')}
-          className="text-2xl font-bold text-indigo-400 cursor-pointer">
-          Dev<span className="text-white">Mentor</span>
-        </div>
-        <button onClick={() => navigate('/')}
-          className="text-slate-400 hover:text-white transition">
-          ← Back to Home
-        </button>
-      </nav>
-
       <div className="max-w-4xl mx-auto px-6 py-12">
         <h1 className="text-4xl font-bold mb-2">Terms & Conditions</h1>
-        <p className="text-slate-400 mb-10">Last updated: April 1, 2026</p>
+        <p className="text-slate-400 mb-10">Last updated: December 5, 2026</p>
 
         {[
           {
@@ -77,7 +64,7 @@ function TermsAndConditions() {
             content: `• Cancellation 24+ hours before: Full refund
             • Cancellation 12-24 hours before: 50% refund
             • Cancellation less than 12 hours: No refund
-            • If mentor cancels: Full refund + 10% compensation
+            • If mentor cancels: Full refund
             • Technical issues (verified): Full refund`
           },
           {

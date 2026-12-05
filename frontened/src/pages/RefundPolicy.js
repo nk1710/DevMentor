@@ -1,26 +1,13 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 
 function RefundPolicy() {
-  const navigate = useNavigate();
 
   return (
     <div className="min-h-screen bg-[#0f172a] text-white">
 
-      <nav className="flex justify-between items-center px-10 py-5 border-b border-slate-800">
-        <div onClick={() => navigate('/')}
-          className="text-2xl font-bold text-indigo-400 cursor-pointer">
-          Dev<span className="text-white">Mentor</span>
-        </div>
-        <button onClick={() => navigate('/')}
-          className="text-slate-400 hover:text-white transition">
-          ← Back to Home
-        </button>
-      </nav>
-
       <div className="max-w-4xl mx-auto px-6 py-12">
         <h1 className="text-4xl font-bold mb-2">Refund Policy</h1>
-        <p className="text-slate-400 mb-10">Last updated: April 1, 2026</p>
+        <p className="text-slate-400 mb-10">Last updated: December 5, 2026</p>
 
         {/* Quick Summary */}
         <div className="grid grid-cols-3 gap-4 mb-12">
@@ -53,9 +40,7 @@ function RefundPolicy() {
             title: '2. Cancellation by Mentor',
             content: `If a mentor cancels your session:
             • Full refund (100%) will be issued
-            • Additional 10% compensation credit added to your account
-            • You will be notified immediately via email
-            • Priority rebooking assistance will be provided`
+            • You will be notified immediately via email`
           },
           {
             title: '3. Technical Issues',
@@ -75,14 +60,13 @@ function RefundPolicy() {
           },
           {
             title: '5. How to Request a Refund',
-            content: `To request a refund:
+            content: `To cancel a booking and get a refund:
             1. Go to your dashboard
-            2. Find the booking in question
-            3. Click "Request Refund"
-            4. Provide reason for refund
-            5. Our team will respond within 48 hours
-            
-            Or email us at: refunds@devmentor.in`
+            2. Find the booking
+            3. Click "Cancel" - the refund amount is shown before you confirm
+            4. The refund is initiated automatically
+            For technical or quality issues, email us at refunds@devmentor.in
+            within 24 hours of the session. Our team responds within 48 hours.`
           },
           {
             title: '6. Refund Processing Time',

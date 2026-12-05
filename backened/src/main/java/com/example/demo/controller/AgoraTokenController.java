@@ -1,7 +1,8 @@
 package com.example.demo.controller;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.ResponseEntity;
+import com.example.demo.security.AuthPrincipal;
+import com.example.demo.service.VideoCallService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -10,39 +11,20 @@ import java.util.Map;
 @RequestMapping("/api/agora")
 public class AgoraTokenController {
 
-    @Value("${agora.app-id:}")
-    private String appId;
+    private final VideoCallService video;
 
-    @GetMapping("/token")
-    public ResponseEntity<?> getToken(
-            @RequestParam String channelName,
-            @RequestParam(defaultValue = "0") Long uid) {
-
-        if (appId == null || appId.isBlank()) {
-            return ResponseEntity.badRequest()
-                .body(Map.of("error", "Agora App ID not configured"));
-        }
-
-        return ResponseEntity.ok(Map.of(
-            "appId", appId,
-            "channelName", channelName,
-            "uid", uid,
-            "token", (Object) null,
-            "tokenRequired", false
-        ));
+    public AgoraTokenController(VideoCallService video) {
+        this.video = video;
     }
 
-    @GetMapping("/config")
-    public ResponseEntity<?> getConfig() {
-        if (appId == null || appId.isBlank()) {
-            return ResponseEntity.badRequest()
-                .body(Map.of("error", "Agora App ID not configured"));
-        }
-        return ResponseEntity.ok(Map.of("appId", appId));
+    /** Returns appId, channel, uid and a short-lived token for a participant of the call. */
+    @GetMapping("/token")
+    public Map<String, Object> token(@AuthenticationPrincipal AuthPrincipal me, @RequestParam String channelName) {
+        return video.token(me, channelName);
     }
 
     @GetMapping("/health")
-    public ResponseEntity<String> health() {
-        return ResponseEntity.ok("OK");
+    public String health() {
+        return "OK";
     }
 }

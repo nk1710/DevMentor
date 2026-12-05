@@ -3,3 +3,11 @@
 .env.local
 .env.development
 .env.test
+
+# Build output and local artifacts
+*.zip
+node_modules/
+build/
+backened/bin/
+backened/.gradle/
+backened/uploads/

@@ -1,20 +1,15 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { getCurrentUser, logout, isLoggedIn } from '../utils/auth';
+import { getCurrentUser, logout, dashboardPath } from '../utils/auth';
 
 function Navbar() {
     const navigate = useNavigate();
     const location = useLocation();
     const user = getCurrentUser();
-    const loggedIn = isLoggedIn();
+    const loggedIn = user !== null;
 
-    const getDashboardLink = () => {
-        if (!user) return '/login';
-        if (user.role === 'MENTOR') return '/mentor-dashboard';
-        if (user.role === 'COLLEGE') return '/college-dashboard';
-        if (user.role === 'ADMIN') return '/admin';
-        return '/user-dashboard';
-    };
+    const getDashboardLink = () => (user ? dashboardPath(user.role) : '/login');
+    const collegeLink = user?.role === 'COLLEGE' ? '/college-dashboard' : '/register?role=COLLEGE';
 
     const isActive = (path) => location.pathname === path;
 
@@ -62,9 +57,9 @@ function Navbar() {
                         Contact
                     </span>
                     <span
-                        onClick={() => navigate('/college-dashboard')}
+                        onClick={() => navigate(collegeLink)}
                         className={`cursor-pointer text-sm transition ${
-                            isActive('/college-dashboard')
+                            isActive(collegeLink)
                                 ? 'text-indigo-400'
                                 : 'text-slate-400 hover:text-white'
                         }`}>
@@ -83,7 +78,7 @@ function Navbar() {
                                         {user?.name}
                                     </p>
                                     <p className="text-slate-500 text-xs">
-                                        {user?.role}
+                                        {{ USER: 'Student', MENTOR: 'Mentor', COLLEGE: 'College', ADMIN: 'Admin' }[user?.role] || ''}
                                     </p>
                                 </div>
                                 <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-sm font-bold">

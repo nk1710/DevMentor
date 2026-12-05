@@ -1,8 +1,10 @@
 package com.example.demo.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.*;
-import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "colleges", uniqueConstraints = {
@@ -11,35 +13,41 @@ import com.fasterxml.jackson.annotation.JsonProperty;
     @Index(name = "idx_college_email", columnList = "email"),
     @Index(name = "idx_college_plan", columnList = "plan")
 })
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class College {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotBlank
-    @Size(max = 200)
+    @Column(length = 200, nullable = false)
     private String name;
-    @Column(unique = true)
-    @NotBlank
-    @Email
-    @Size(max = 255)
+    @Column(unique = true, nullable = false)
     private String email;
-    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
-    @NotBlank
-    @Size(min = 6, max = 255)
+    @JsonIgnore
     private String password;
-    @Size(max = 20)
+    @Column(length = 20)
     private String phone;
-    @Size(max = 500)
+    @Column(length = 500)
     private String address;
-    @Size(max = 100)
+    @Column(length = 100)
     private String city;
-    @Size(max = 100)
+    @Column(length = 100)
     private String contactPerson;
+    /** NONE, BASIC, PRO, ENTERPRISE. */
     private String plan;
     private Boolean isActive;
+    /** ISO date (yyyy-MM-dd), inclusive. */
     private String subscriptionExpiry;
+    private Boolean emailVerified;
+    private LocalDateTime createdAt;
+
+    @PrePersist
+    void prePersist() {
+        if (createdAt == null) createdAt = LocalDateTime.now();
+    }
+
+    public boolean isVerified() { return !Boolean.FALSE.equals(emailVerified); }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -63,4 +71,7 @@ public class College {
     public void setIsActive(Boolean isActive) { this.isActive = isActive; }
     public String getSubscriptionExpiry() { return subscriptionExpiry; }
     public void setSubscriptionExpiry(String s) { this.subscriptionExpiry = s; }
+    public Boolean getEmailVerified() { return emailVerified; }
+    public void setEmailVerified(Boolean emailVerified) { this.emailVerified = emailVerified; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
 }

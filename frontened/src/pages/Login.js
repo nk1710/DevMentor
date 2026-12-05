@@ -1,163 +1,101 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { loginUser, loginMentor,  loginCollege } from '../services/api';
-import { saveAuth } from '../utils/auth';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { errorMessage, loginCollege, loginMentor, loginUser, resendVerification } from '../services/api';
+import { dashboardPath, saveAuth } from '../utils/auth';
+import AuthLayout, { Alert, RoleTabs, inputClass } from '../components/AuthLayout';
+
+/** Only allow redirects to paths inside this app. */
+const safeNext = (value) => (value && value.startsWith('/') && !value.startsWith('//') ? value : null);
 
 function Login() {
+    const navigate = useNavigate();
+    const location = useLocation();
+    const params = new URLSearchParams(location.search);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [role, setRole] = useState('USER');
     const [error, setError] = useState('');
+    const [needsVerification, setNeedsVerification] = useState(false);
+    const [info, setInfo] = useState(location.state?.message
+        || (params.get('expired') ? 'Your session has expired. Please log in again.' : ''));
     const [loading, setLoading] = useState(false);
-    const navigate = useNavigate();
 
-   const handleLogin = async () => {
-    if (!email || !password) {
-        setError('Email aur password daalo!');
-        return;
-    }
-    setLoading(true);
-    setError('');
-
-    try {
-        let res;
-
-         if (role === 'MENTOR') {
-            res = await loginMentor({ email, password });
-        } else if (role === 'COLLEGE') {
-            res = await loginCollege({ email, password });
-        } else {
-            res = await loginUser({ email, password });
+    const handleLogin = async (e) => {
+        e.preventDefault();
+        if (!email.trim() || !password) {
+            setError('Please enter your email and password.');
+            return;
         }
-
-        if (res.data && res.data.role) {
+        setLoading(true);
+        setError('');
+        setInfo('');
+        setNeedsVerification(false);
+        try {
+            const login = role === 'MENTOR' ? loginMentor : role === 'COLLEGE' ? loginCollege : loginUser;
+            const res = await login({ email: email.trim(), password });
             saveAuth(res.data);
-            setPassword('');
-            if (res.data.role === 'MENTOR') {
-                navigate('/mentor-dashboard');
-            } else if (res.data.role === 'COLLEGE') {
-                navigate('/college-dashboard');
-            } else if (res.data.role === 'ADMIN') {
-                navigate('/admin');
-            } else {
-                navigate('/user-dashboard');
-            }
-        } else {
-            setError('Login failed. Please try again.');
+            const next = safeNext(params.get('next'));
+            navigate(next || dashboardPath(res.data.role), { replace: true });
+        } catch (err) {
+            const status = err.response?.status;
+            if (status === 403) setNeedsVerification(true);
+            setError(errorMessage(err, 'Login failed. Please try again.'));
+            setLoading(false);
         }
-    } catch (err) {
-        if (err.response?.status === 401) {
-            setError('Invalid email or password');
-        } else if (err.response?.status === 400) {
-            setError('Invalid input');
-        } else if (err.response?.status >= 500) {
-            setError('Server error. Please try again later.');
-        } else {
-            setError('Something went wrong. Please try again.');
+    };
+
+    const resend = async () => {
+        try {
+            await resendVerification(email.trim(), role);
+            setInfo('If your account is not verified yet, a new verification link has been sent.');
+            setError('');
+            setNeedsVerification(false);
+        } catch (err) {
+            setError(errorMessage(err));
         }
-    }
-    setLoading(false);
-};
+    };
+
     return (
-        <div className="min-h-screen bg-[#0f172a] flex items-center justify-center">
-            <div className="bg-slate-800/50 border border-slate-700 rounded-2xl p-8 w-full max-w-md">
-
-                <div className="text-center mb-8">
-                    <div className="text-3xl font-bold text-indigo-400 mb-2">
-                        Dev<span className="text-white">Mentor</span>
-                    </div>
-                    <h2 className="text-2xl font-bold text-white">
-                        Welcome Back 👋
-                    </h2>
-                    <p className="text-slate-400 mt-1">Login to your account</p>
-                </div>
-
-                {error && (
-                    <div className="bg-red-500/20 border border-red-500/50 text-red-400 px-4 py-3 rounded-xl mb-4 text-sm">
-                        ❌ {error}
-                    </div>
-                )}
-
-                {/* Role Select */}
-                <div className="mb-4">
-                    <label className="text-slate-400 text-sm mb-2 block">
-                        Login as
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                        <button
-                            onClick={() => setRole('USER')}
-                            className={`py-3 rounded-xl font-medium transition ${
-                                role === 'USER'
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-slate-900 text-slate-400 border border-slate-700'
-                            }`}>
-                            👤 Student
-                        </button>
-                        <button
-                            onClick={() => setRole('MENTOR')}
-                            className={`py-3 rounded-xl font-medium transition ${
-                                role === 'MENTOR'
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-slate-900 text-slate-400 border border-slate-700'
-                            }`}>
-                            🧑‍💻 Mentor
-                        </button>
-                        <button
-                            onClick={() => setRole('COLLEGE')}
-                            className={`py-3 rounded-xl font-medium transition ${
-                                role === 'COLLEGE'
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-slate-900 text-slate-400 border border-slate-700'
-                            }`}>
-                            🏫 College
-                        </button>
-                    </div>
-                </div>
-
-                <div className="mb-4">
-                    <label className="text-slate-400 text-sm mb-2 block">
-                        Email
-                    </label>
-                    <input
-                        type="email"
-                        placeholder="your@email.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                    />
-                </div>
-
-                <div className="mb-6">
-                    <label className="text-slate-400 text-sm mb-2 block">
-                        Password
-                    </label>
-                    <input
-                        type="password"
-                        placeholder="••••••••"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        onKeyPress={(e) => e.key === 'Enter' && handleLogin()}
-                        className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-                    />
-                </div>
-
-                <button
-                    onClick={handleLogin}
-                    disabled={loading}
-                    className="w-full py-4 bg-indigo-600 rounded-xl font-semibold text-lg hover:bg-indigo-700 transition disabled:opacity-50">
-                    {loading ? 'Logging in...' : 'Login 🚀'}
+        <AuthLayout title="Welcome Back 👋" subtitle="Log in to your account">
+            <Alert type="info">{info}</Alert>
+            <Alert>{error}</Alert>
+            {needsVerification && (
+                <button type="button" onClick={resend} className="text-indigo-400 hover:underline text-sm mb-4">
+                    Resend verification email
                 </button>
+            )}
 
-                <p className="text-center text-slate-400 mt-4">
-                    Account nahi hai?{' '}
-                    <span
-                        onClick={() => navigate('/register')}
-                        className="text-indigo-400 cursor-pointer hover:underline">
-                        Register karo
-                    </span>
-                </p>
-            </div>
-        </div>
+            <form onSubmit={handleLogin} noValidate>
+                <RoleTabs label="Log in as" value={role} onChange={setRole} />
+
+                <label className="block mb-4">
+                    <span className="text-slate-400 text-sm mb-2 block">Email</span>
+                    <input type="email" autoComplete="email" placeholder="your@email.com" value={email}
+                        onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+                </label>
+
+                <label className="block mb-2">
+                    <span className="text-slate-400 text-sm mb-2 block">Password</span>
+                    <input type="password" autoComplete="current-password" placeholder="••••••••" value={password}
+                        onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+                </label>
+                <div className="text-right mb-6">
+                    <Link to={`/forgot-password?role=${role}`} className="text-indigo-400 text-sm hover:underline">
+                        Forgot password?
+                    </Link>
+                </div>
+
+                <button type="submit" disabled={loading}
+                    className="w-full py-4 bg-indigo-600 rounded-xl font-semibold text-lg hover:bg-indigo-700 transition disabled:opacity-50">
+                    {loading ? 'Logging in...' : 'Log in'}
+                </button>
+            </form>
+
+            <p className="text-center text-slate-400 mt-4">
+                Don&apos;t have an account?{' '}
+                <Link to="/register" className="text-indigo-400 hover:underline">Register</Link>
+            </p>
+        </AuthLayout>
     );
 }
 

@@ -1,63 +1,95 @@
 package com.example.demo.config;
 
-import org.springframework.boot.CommandLineRunner;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Component;
 import com.example.demo.entity.Mentor;
 import com.example.demo.entity.User;
 import com.example.demo.repository.MentorRepository;
 import com.example.demo.repository.UserRepository;
+import com.example.demo.common.InputRules;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
 
+/**
+ * Creates the first admin from ADMIN_EMAIL / ADMIN_PASSWORD (only if that account does not exist yet).
+ * Demo accounts are created only when SEED_DEMO_DATA=true (never in production).
+ */
 @Component
 public class DataSeeder implements CommandLineRunner {
 
-    private final UserRepository userRepository;
-    private final MentorRepository mentorRepository;
-    private final PasswordEncoder passwordEncoder;
+    private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
 
-    public DataSeeder(UserRepository userRepository, MentorRepository mentorRepository, PasswordEncoder passwordEncoder) {
-        this.userRepository = userRepository;
-        this.mentorRepository = mentorRepository;
-        this.passwordEncoder = passwordEncoder;
+    private final UserRepository users;
+    private final MentorRepository mentors;
+    private final PasswordEncoder encoder;
+    private final String adminEmail;
+    private final String adminPassword;
+    private final boolean demoData;
+
+    public DataSeeder(UserRepository users, MentorRepository mentors, PasswordEncoder encoder,
+                      @Value("${app.seed.admin-email:}") String adminEmail,
+                      @Value("${app.seed.admin-password:}") String adminPassword,
+                      @Value("${app.seed.demo-data:false}") boolean demoData) {
+        this.users = users;
+        this.mentors = mentors;
+        this.encoder = encoder;
+        this.adminEmail = adminEmail;
+        this.adminPassword = adminPassword;
+        this.demoData = demoData;
     }
 
     @Override
     public void run(String... args) {
-        if (userRepository.findByEmail("admin@devmentor.in") == null) {
-            User admin = new User();
-            admin.setName("Admin");
-            admin.setEmail("admin@devmentor.in");
-            admin.setPassword(passwordEncoder.encode("admin123"));
-            admin.setRole("ADMIN");
-            userRepository.save(admin);
-            System.out.println("Default admin user created");
-        }
+        seedAdmin();
+        if (demoData) seedDemo();
+    }
 
-        if (userRepository.findByEmail("user@test.com") == null) {
-            User testUser = new User();
-            testUser.setName("Test User");
-            testUser.setEmail("user@test.com");
-            testUser.setPassword(passwordEncoder.encode("password123"));
-            testUser.setRole("USER");
-            userRepository.save(testUser);
-            System.out.println("Test user created: user@test.com / password123");
+    private void seedAdmin() {
+        if (adminEmail.isBlank() || adminPassword.isBlank()) {
+            log.info("ADMIN_EMAIL/ADMIN_PASSWORD not set: no admin account seeded");
+            return;
         }
+        String email = InputRules.email(adminEmail);
+        if (users.existsByEmailIgnoreCase(email) || mentors.existsByEmailIgnoreCase(email)) return;
+        InputRules.password(adminPassword);
+        User admin = new User();
+        admin.setName("Admin");
+        admin.setEmail(email);
+        admin.setPassword(encoder.encode(adminPassword));
+        admin.setRole("ADMIN");
+        admin.setEmailVerified(true);
+        users.save(admin);
+        log.info("Admin account created for {}", email);
+    }
 
-        if (mentorRepository.findByEmail("mentor@test.com") == null) {
-            Mentor mentor = new Mentor();
-            mentor.setName("Test Mentor");
-            mentor.setEmail("mentor@test.com");
-            mentor.setPassword(passwordEncoder.encode("password123"));
-            mentor.setSkills("Java, Spring Boot, React");
-            mentor.setExperience("5 years");
-            mentor.setDesignation("Senior Developer");
-            mentor.setBio("Experienced mentor for testing");
-            mentor.setPricePerHour(500.0);
-            mentor.setPricePerMinute(10.0);
-            mentor.setRating(4.5);
-            mentor.setIsAvailable(true);
-            mentorRepository.save(mentor);
-            System.out.println("Test mentor created: mentor@test.com / password123");
+    private void seedDemo() {
+        log.warn("SEED_DEMO_DATA=true: creating demo accounts. Never enable this in production.");
+        if (!users.existsByEmailIgnoreCase("user@test.com")) {
+            User u = new User();
+            u.setName("Test User");
+            u.setEmail("user@test.com");
+            u.setPassword(encoder.encode("password123"));
+            u.setRole("USER");
+            u.setEmailVerified(true);
+            users.save(u);
+        }
+        if (!mentors.existsByEmailIgnoreCase("mentor@test.com")) {
+            Mentor m = new Mentor();
+            m.setName("Test Mentor");
+            m.setEmail("mentor@test.com");
+            m.setPassword(encoder.encode("password123"));
+            m.setSkills("Java, Spring Boot, React");
+            m.setExperience("5 years");
+            m.setDesignation("Senior Developer");
+            m.setBio("Demo mentor account");
+            m.setPricePerHour(500.0);
+            m.setIsAvailable(true);
+            m.setApproved(true);
+            m.setEmailVerified(true);
+            m.setTotalSessions(0);
+            mentors.save(m);
         }
     }
 }

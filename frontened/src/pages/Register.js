@@ -1,214 +1,141 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { registerUser, registerMentor, registerCollege } from '../services/api';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { errorMessage, registerCollege, registerMentor, registerUser } from '../services/api';
+import AuthLayout, { Alert, RoleTabs, inputClass } from '../components/AuthLayout';
+
+const passwordProblem = (p) => {
+    if (p.length < 8) return 'Password must be at least 8 characters.';
+    if (!/[A-Za-z]/.test(p) || !/[0-9]/.test(p)) return 'Password must contain at least one letter and one number.';
+    return null;
+};
 
 function Register() {
-  const [form, setForm] = useState({
-    name: '', email: '', password: '',
-    role: 'USER', skills: '', experience: '',
-    pricePerHour: '', phone: '', city: '',
-    address: '', contactPerson: ''
-  });
-  const navigate = useNavigate();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const initialRole = new URLSearchParams(location.search).get('role');
+    const [form, setForm] = useState({
+        name: '', email: '', password: '', confirm: '',
+        role: ['USER', 'MENTOR', 'COLLEGE'].includes(initialRole) ? initialRole : 'USER',
+        skills: '', experience: '', designation: '', pricePerHour: '',
+        phone: '', city: '', address: '', contactPerson: '', agree: false
+    });
+    const [error, setError] = useState('');
+    const [loading, setLoading] = useState(false);
 
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
-  };
+    const set = (name, value) => setForm(f => ({ ...f, [name]: value }));
+    const handleChange = (e) => set(e.target.name, e.target.type === 'checkbox' ? e.target.checked : e.target.value);
 
-  const handleRegister = async () => {
-    try {
-      if (form.role === 'MENTOR') {
-        await registerMentor({
-          name: form.name,
-          email: form.email,
-          password: form.password,
-          skills: form.skills,
-          experience: form.experience,
-          pricePerHour: parseFloat(form.pricePerHour) || 0,
-          rating: 0
-        });
-      } else if (form.role === 'COLLEGE') {
-        await registerCollege({
-          name: form.name,
-          email: form.email,
-          password: form.password,
-          phone: form.phone,
-          city: form.city,
-          address: form.address,
-          contactPerson: form.contactPerson
-        });
-      } else {
-        await registerUser({
-          name: form.name,
-          email: form.email,
-          password: form.password,
-          role: 'USER'
-        });
-      }
-      alert('Registered successfully! ✅');
-      navigate('/login');
-    } catch (err) {
-      if (err.response?.status === 400) {
-        const msg = typeof err.response.data === 'string'
-          ? err.response.data
-          : err.response.data?.error || 'Invalid input. Please check your information.';
-        alert('⚠️ ' + msg);
-      } else if (err.response?.status >= 500) {
-        alert('Server error. Please try again later.');
-      } else {
-        alert('Registration failed. Please try again.');
-      }
-    }
-  };
+    const validate = () => {
+        if (!form.name.trim()) return 'Please enter a name.';
+        if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return 'Please enter a valid email.';
+        const pw = passwordProblem(form.password);
+        if (pw) return pw;
+        if (form.password !== form.confirm) return 'Passwords do not match.';
+        if (form.role === 'MENTOR') {
+            if (!form.skills.trim()) return 'Please list your skills.';
+            const price = Number(form.pricePerHour);
+            if (!price || price < 1 || price > 100000) return 'Price per hour must be between ₹1 and ₹1,00,000.';
+        }
+        if (!form.agree) return 'Please accept the Terms and Privacy Policy.';
+        return null;
+    };
 
-  return (
-    <div className="min-h-screen bg-[#0f172a] flex items-center justify-center py-10">
-      <div className="bg-slate-800/50 border border-slate-700 rounded-2xl p-8 w-full max-w-md">
-
-        <div className="text-center mb-8">
-          <div className="text-3xl font-bold text-indigo-400 mb-2">
-            Dev<span className="text-white">Mentor</span>
-          </div>
-          <h2 className="text-2xl font-bold text-white">
-            Register 🚀
-          </h2>
-        </div>
-
-        {/* Role Select */}
-        <div className="mb-4">
-          <label className="text-slate-400 text-sm mb-2 block">
-            Register as
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              onClick={() => setForm({...form, role: 'USER'})}
-              className={`py-3 rounded-xl font-medium transition text-sm ${
-                form.role === 'USER'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-900 text-slate-400 border border-slate-700'
-              }`}>
-              👤 Student
-            </button>
-            <button
-              onClick={() => setForm({...form, role: 'MENTOR'})}
-              className={`py-3 rounded-xl font-medium transition text-sm ${
-                form.role === 'MENTOR'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-900 text-slate-400 border border-slate-700'
-              }`}>
-              🧑‍💻 Mentor
-            </button>
-            <button
-              onClick={() => setForm({...form, role: 'COLLEGE'})}
-              className={`py-3 rounded-xl font-medium transition text-sm ${
-                form.role === 'COLLEGE'
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-900 text-slate-400 border border-slate-700'
-              }`}>
-              🏫 College
-            </button>
-          </div>
-        </div>
-
-        {/* Common Fields */}
-        <div className="space-y-3 mb-4">
-          <input
-            name="name"
-            placeholder={
-              form.role === 'COLLEGE'
-                ? 'College Name (e.g. IIT Delhi)'
-                : 'Full Name'
+    const handleRegister = async (e) => {
+        e.preventDefault();
+        const problem = validate();
+        if (problem) { setError(problem); return; }
+        setError('');
+        setLoading(true);
+        const base = { name: form.name.trim(), email: form.email.trim(), password: form.password };
+        try {
+            let res;
+            if (form.role === 'MENTOR') {
+                res = await registerMentor({
+                    ...base, skills: form.skills, experience: form.experience,
+                    designation: form.designation, pricePerHour: Number(form.pricePerHour)
+                });
+            } else if (form.role === 'COLLEGE') {
+                res = await registerCollege({
+                    ...base, phone: form.phone, city: form.city, address: form.address, contactPerson: form.contactPerson
+                });
+            } else {
+                res = await registerUser(base);
             }
-            onChange={handleChange}
-            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-          />
-          <input
-            name="email"
-            type="email"
-            placeholder="Email Address"
-            onChange={handleChange}
-            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-          />
-          <input
-            name="password"
-            type="password"
-            placeholder="Password"
-            onChange={handleChange}
-            className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-          />
-        </div>
+            const parts = ['Account created!'];
+            if (res.data?.emailVerified === false) parts.push('Please check your inbox and verify your email before logging in.');
+            if (form.role === 'MENTOR') parts.push('Your mentor profile will be visible to students after our team reviews it.');
+            if (form.role === 'COLLEGE') parts.push('Contact us to activate a plan before booking sessions.');
+            navigate('/login', { state: { message: parts.join(' ') } });
+        } catch (err) {
+            setError(errorMessage(err, 'Registration failed. Please try again.'));
+            setLoading(false);
+        }
+    };
 
-        {/* Mentor Fields */}
-        {form.role === 'MENTOR' && (
-          <div className="space-y-3 mb-4">
-            <input
-              name="skills"
-              placeholder="Skills (Java, React, DSA)"
-              onChange={handleChange}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-            <input
-              name="experience"
-              placeholder="Experience (e.g. 3 years)"
-              onChange={handleChange}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-            <input
-              name="pricePerHour"
-              placeholder="Price per hour (₹)"
-              onChange={handleChange}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-        )}
+    return (
+        <AuthLayout title="Create your account 🚀">
+            <Alert>{error}</Alert>
+            <form onSubmit={handleRegister} noValidate>
+                <RoleTabs label="Register as" value={form.role} onChange={(r) => set('role', r)} />
 
-        {/* College Fields */}
-        {form.role === 'COLLEGE' && (
-          <div className="space-y-3 mb-4">
-            <input
-              name="contactPerson"
-              placeholder="Contact Person Name (TPO)"
-              onChange={handleChange}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-            <input
-              name="phone"
-              placeholder="Phone Number"
-              onChange={handleChange}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-            <input
-              name="city"
-              placeholder="City (e.g. Delhi)"
-              onChange={handleChange}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-            <input
-              name="address"
-              placeholder="College Address"
-              onChange={handleChange}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-        )}
+                <div className="space-y-3 mb-4">
+                    <input name="name" value={form.name} onChange={handleChange} maxLength={form.role === 'COLLEGE' ? 200 : 100}
+                        aria-label={form.role === 'COLLEGE' ? 'College name' : 'Full name'}
+                        placeholder={form.role === 'COLLEGE' ? 'College Name (e.g. IIT Delhi)' : 'Full Name'} className={inputClass} />
+                    <input name="email" type="email" autoComplete="email" value={form.email} onChange={handleChange}
+                        aria-label="Email" placeholder="Email Address" className={inputClass} />
+                    <input name="password" type="password" autoComplete="new-password" value={form.password} onChange={handleChange}
+                        aria-label="Password" placeholder="Password (8+ characters, letters and numbers)" className={inputClass} />
+                    <input name="confirm" type="password" autoComplete="new-password" value={form.confirm} onChange={handleChange}
+                        aria-label="Confirm password" placeholder="Confirm Password" className={inputClass} />
+                </div>
 
-        <button
-          onClick={handleRegister}
-          className="w-full py-4 bg-indigo-600 rounded-xl font-semibold text-lg hover:bg-indigo-700 transition">
-          Register ✅
-        </button>
+                {form.role === 'MENTOR' && (
+                    <div className="space-y-3 mb-4">
+                        <input name="skills" value={form.skills} onChange={handleChange} maxLength={2000}
+                            aria-label="Skills" placeholder="Skills (Java, React, DSA)" className={inputClass} />
+                        <input name="designation" value={form.designation} onChange={handleChange} maxLength={100}
+                            aria-label="Designation" placeholder="Designation (e.g. SDE-2 at Flipkart)" className={inputClass} />
+                        <input name="experience" value={form.experience} onChange={handleChange} maxLength={100}
+                            aria-label="Experience" placeholder="Experience (e.g. 3 years)" className={inputClass} />
+                        <input name="pricePerHour" type="number" min="1" max="100000" value={form.pricePerHour} onChange={handleChange}
+                            aria-label="Price per hour" placeholder="Price per hour (₹, excluding GST)" className={inputClass} />
+                    </div>
+                )}
 
-        <p className="text-center text-slate-400 mt-4">
-          Already have an account?{' '}
-          <span
-            onClick={() => navigate('/login')}
-            className="text-indigo-400 cursor-pointer hover:underline">
-            Login karo
-          </span>
-        </p>
-      </div>
-    </div>
-  );
+                {form.role === 'COLLEGE' && (
+                    <div className="space-y-3 mb-4">
+                        <input name="contactPerson" value={form.contactPerson} onChange={handleChange} maxLength={100}
+                            aria-label="Contact person" placeholder="Contact Person Name (TPO)" className={inputClass} />
+                        <input name="phone" type="tel" value={form.phone} onChange={handleChange} maxLength={20}
+                            aria-label="Phone" placeholder="Phone Number" className={inputClass} />
+                        <input name="city" value={form.city} onChange={handleChange} maxLength={100}
+                            aria-label="City" placeholder="City (e.g. Delhi)" className={inputClass} />
+                        <input name="address" value={form.address} onChange={handleChange} maxLength={500}
+                            aria-label="Address" placeholder="College Address" className={inputClass} />
+                    </div>
+                )}
+
+                <label className="flex gap-2 items-start text-sm text-slate-400 mb-4">
+                    <input type="checkbox" name="agree" checked={form.agree} onChange={handleChange} className="mt-1" />
+                    <span>
+                        I agree to the <Link to="/terms-and-conditions" className="text-indigo-400 hover:underline">Terms</Link>,{' '}
+                        <Link to="/privacy-policy" className="text-indigo-400 hover:underline">Privacy Policy</Link> and{' '}
+                        <Link to="/refund-policy" className="text-indigo-400 hover:underline">Refund Policy</Link>.
+                    </span>
+                </label>
+
+                <button type="submit" disabled={loading}
+                    className="w-full py-4 bg-indigo-600 rounded-xl font-semibold text-lg hover:bg-indigo-700 transition disabled:opacity-50">
+                    {loading ? 'Creating account...' : 'Create account'}
+                </button>
+            </form>
+
+            <p className="text-center text-slate-400 mt-4">
+                Already have an account? <Link to="/login" className="text-indigo-400 hover:underline">Log in</Link>
+            </p>
+        </AuthLayout>
+    );
 }
 
 export default Register;

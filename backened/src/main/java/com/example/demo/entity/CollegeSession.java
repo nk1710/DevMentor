@@ -1,8 +1,9 @@
 package com.example.demo.entity;
 
-import jakarta.persistence.*;
-import jakarta.validation.constraints.*;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import jakarta.persistence.*;
+
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "college_sessions", indexes = {
@@ -10,7 +11,13 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
     @Index(name = "idx_cs_mentor", columnList = "mentor_id"),
     @Index(name = "idx_cs_status", columnList = "status")
 })
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class CollegeSession {
+
+    public static final String PENDING = "PENDING";
+    public static final String CONFIRMED = "CONFIRMED";
+    public static final String COMPLETED = "COMPLETED";
+    public static final String CANCELLED = "CANCELLED";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -18,30 +25,36 @@ public class CollegeSession {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "college_id")
-    @JsonIgnoreProperties({"password"})
+    @JsonIgnoreProperties({"password", "plan", "isActive", "subscriptionExpiry", "emailVerified",
+            "createdAt", "hibernateLazyInitializer", "handler"})
     private College college;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "mentor_id")
-    @JsonIgnoreProperties({"password"})
+    @JsonIgnoreProperties({"password", "phone", "approved", "emailVerified", "createdAt",
+            "hibernateLazyInitializer", "handler"})
     private Mentor mentor;
 
-    @NotBlank
-    @Size(max = 200)
+    @Column(length = 200)
     private String topic;
-    @NotBlank
+    /** yyyy-MM-dd */
     private String scheduledDate;
-    @NotBlank
+    /** HH:mm */
     private String scheduledTime;
+    private Integer durationMinutes;
     private String status;
-    @Size(max = 50)
+    @Column(length = 50)
     private String sessionType;
-    @Min(1)
-    @Max(500)
     private Integer maxStudents;
     private String roomId;
-    @Size(max = 2000)
+    @Column(length = 2000)
     private String questions;
+    private LocalDateTime createdAt;
+
+    @PrePersist
+    void prePersist() {
+        if (createdAt == null) createdAt = LocalDateTime.now();
+    }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -55,6 +68,8 @@ public class CollegeSession {
     public void setScheduledDate(String d) { this.scheduledDate = d; }
     public String getScheduledTime() { return scheduledTime; }
     public void setScheduledTime(String t) { this.scheduledTime = t; }
+    public Integer getDurationMinutes() { return durationMinutes; }
+    public void setDurationMinutes(Integer durationMinutes) { this.durationMinutes = durationMinutes; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getSessionType() { return sessionType; }
@@ -65,4 +80,5 @@ public class CollegeSession {
     public void setRoomId(String roomId) { this.roomId = roomId; }
     public String getQuestions() { return questions; }
     public void setQuestions(String q) { this.questions = q; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
 }

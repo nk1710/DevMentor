@@ -1,78 +1,75 @@
 package com.example.demo.service;
 
-import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import com.example.demo.common.ApiException;
+import com.example.demo.common.InputRules;
+import com.example.demo.dto.ProfileRequests;
+import com.example.demo.entity.User;
+import com.example.demo.repository.BookingRepository;
+import com.example.demo.repository.PaymentRepository;
+import com.example.demo.repository.UserRepository;
+import com.example.demo.security.AuthPrincipal;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.example.demo.entity.User;
-import com.example.demo.repository.UserRepository;
+
 import java.util.List;
 
 @Service
-@Transactional
 public class UserService {
 
-    @Autowired
-    private UserRepository userRepository;
+    private final UserRepository users;
+    private final BookingRepository bookings;
+    private final PaymentRepository payments;
 
-    private BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    public UserService(UserRepository users, BookingRepository bookings, PaymentRepository payments) {
+        this.users = users;
+        this.bookings = bookings;
+        this.payments = payments;
+    }
 
-    public User register(User user) {
-        if (user.getPassword() == null || user.getPassword().length() < 6) {
-            throw new IllegalArgumentException("Password must be at least 6 characters");
+    /** Students and admins both live in the users table. */
+    private static boolean canAccess(AuthPrincipal me, Long userId) {
+        if (me == null) return false;
+        if (me.isAdmin()) return true;
+        return me.isUser() && me.id().equals(userId);
+    }
+
+    @Transactional(readOnly = true)
+    public User get(AuthPrincipal me, Long id) {
+        if (!canAccess(me, id)) throw ApiException.forbidden();
+        return users.findById(id).orElseThrow(() -> ApiException.notFound("User not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public List<User> all() {
+        return users.findAll();
+    }
+
+    @Transactional
+    public User updateProfile(AuthPrincipal me, Long id, ProfileRequests.User req) {
+        if (!canAccess(me, id)) throw ApiException.forbidden();
+        if (req == null) throw ApiException.badRequest("Request body is required");
+        User u = users.findById(id).orElseThrow(() -> ApiException.notFound("User not found"));
+        if (req.name() != null) u.setName(InputRules.requiredText(req.name(), 100, "Name"));
+        if (req.bio() != null) u.setBio(InputRules.text(req.bio(), 2000, "Bio"));
+        if (req.skills() != null) u.setSkills(InputRules.text(req.skills(), 2000, "Skills"));
+        if (req.location() != null) u.setLocation(InputRules.text(req.location(), 255, "Location"));
+        if (req.phone() != null) u.setPhone(InputRules.phone(req.phone()));
+        if (req.linkedinUrl() != null) u.setLinkedinUrl(InputRules.url(req.linkedinUrl(), "LinkedIn URL"));
+        if (req.githubUrl() != null) u.setGithubUrl(InputRules.url(req.githubUrl(), "GitHub URL"));
+        if (req.resumeUrl() != null) u.setResumeUrl(InputRules.resumeUrl(req.resumeUrl()));
+        return u;
+    }
+
+    @Transactional
+    public void delete(AuthPrincipal me, Long id) {
+        User u = users.findById(id).orElseThrow(() -> ApiException.notFound("User not found"));
+        if (AuthPrincipal.ADMIN.equals(u.getRole())) {
+            throw ApiException.badRequest("Admin accounts cannot be deleted from the dashboard");
         }
-        if (user.getEmail() == null || !user.getEmail().matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
-            throw new IllegalArgumentException("Invalid email format");
+        if (bookings.existsByUserId(id) || payments.existsByUserId(id)) {
+            throw ApiException.conflict(
+                "This user has bookings or payments. Records must be kept for accounting, so the user cannot be deleted.");
         }
-        if (userRepository.findByEmail(user.getEmail()) != null) {
-            throw new IllegalArgumentException("Email already registered");
-        }
-        user.setPassword(encoder.encode(user.getPassword()));
-        user.setRole("USER");
-        return userRepository.save(user);
-    }
-
-    public User login(String email, String password) {
-        if (email == null || password == null) return null;
-        User user = userRepository.findByEmail(email);
-        if (user == null) return null;
-        if (encoder.matches(password, user.getPassword())) return user;
-        return null;
-    }
-
-    public User getUserById(Long id) {
-        return userRepository.findById(id).orElse(null);
-    }
-
-    public List<User> getAllUsers() {
-        return userRepository.findAll();
-    }
-
-    public User updateProfile(Long id, User updatedUser) {
-        User user = userRepository.findById(id).orElse(null);
-        if (user == null) return null;
-
-        if (updatedUser.getBio() != null)
-            user.setBio(Jsoup.clean(updatedUser.getBio(), Safelist.none()));
-        if (updatedUser.getSkills() != null)
-            user.setSkills(Jsoup.clean(updatedUser.getSkills(), Safelist.none()));
-        if (updatedUser.getLocation() != null)
-            user.setLocation(Jsoup.clean(updatedUser.getLocation(), Safelist.none()));
-        if (updatedUser.getPhone() != null)
-            user.setPhone(Jsoup.clean(updatedUser.getPhone(), Safelist.none()));
-        if (updatedUser.getLinkedinUrl() != null)
-            user.setLinkedinUrl(Jsoup.clean(updatedUser.getLinkedinUrl(), Safelist.none()));
-        if (updatedUser.getGithubUrl() != null)
-            user.setGithubUrl(Jsoup.clean(updatedUser.getGithubUrl(), Safelist.none()));
-        if (updatedUser.getResumeUrl() != null)
-            user.setResumeUrl(Jsoup.clean(updatedUser.getResumeUrl(), Safelist.none()));
-
-        return userRepository.save(user);
-    }
-
-    public void deleteUser(Long id) {
-        userRepository.findById(id).ifPresent(u -> userRepository.delete(u));
+        users.delete(u);
     }
 }

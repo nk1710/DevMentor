@@ -1,93 +1,74 @@
 package com.example.demo.controller;
 
-import com.example.demo.entity.User;
-import com.example.demo.repository.UserRepository;
+import com.example.demo.security.AuthPrincipal;
 import com.example.demo.service.PaymentService;
-import com.razorpay.RazorpayException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/payments")
 public class PaymentController {
 
-    private static final Logger log = LoggerFactory.getLogger(PaymentController.class);
+    private final PaymentService payments;
 
-    @Autowired private PaymentService paymentService;
-    @Autowired private UserRepository userRepository;
-
-    @PostMapping("/create-order")
-    public ResponseEntity<?> createOrder(
-            Authentication auth,
-            @RequestParam Long mentorId,
-            @RequestParam Long slotId) {
-        try {
-            if (auth == null) {
-                return ResponseEntity.status(401).body("Authentication required");
-            }
-
-            String email = auth.getName();
-            User user = userRepository.findByEmail(email);
-            if (user == null) {
-                return ResponseEntity.status(401).body("User not found");
-            }
-
-            Map<String, Object> response = paymentService.createOrder(
-                    user.getId(), mentorId, slotId);
-            return ResponseEntity.ok(response);
-
-        } catch (RazorpayException e) {
-            return ResponseEntity.status(500)
-                    .body("Payment gateway error: " + e.getMessage());
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (IllegalStateException e) {
-            return ResponseEntity.status(503).body(e.getMessage());
-        } catch (Exception e) {
-            return ResponseEntity.status(500).body("Payment error");
-        }
+    public PaymentController(PaymentService payments) {
+        this.payments = payments;
     }
 
+    /** Price breakdown for a slot (computed on the server). */
+    @GetMapping("/quote")
+    public Map<String, Object> quote(@AuthenticationPrincipal AuthPrincipal me, @RequestParam Long slotId) {
+        return payments.quote(me.id(), slotId);
+    }
+
+    @PostMapping("/create-order")
+    public Map<String, Object> createOrder(@AuthenticationPrincipal AuthPrincipal me,
+                                           @RequestParam Long slotId,
+                                           @RequestParam(required = false) Long mentorId) {
+        return payments.createOrder(me.id(), slotId, mentorId);
+    }
+
+    /** mentorId / slotId are accepted for backward compatibility but ignored: the order defines them. */
     @PostMapping("/verify")
-    public ResponseEntity<?> verifyPayment(
-            Authentication auth,
-            @RequestParam String razorpayOrderId,
-            @RequestParam String razorpayPaymentId,
-            @RequestParam String razorpaySignature,
-            @RequestParam Long mentorId,
-            @RequestParam Long slotId) {
-        try {
-            if (auth == null) {
-                return ResponseEntity.status(401).body("Authentication required");
-            }
-
-            String email = auth.getName();
-            User user = userRepository.findByEmail(email);
-            if (user == null) {
-                return ResponseEntity.status(401).body("User not found");
-            }
-
-            Map<String, Object> result = paymentService.verifyAndBook(
-                    razorpayOrderId, razorpayPaymentId,
-                    razorpaySignature, user.getId(), mentorId, slotId);
-            return ResponseEntity.ok(result);
-
-        } catch (RazorpayException e) {
-            return ResponseEntity.status(400)
-                    .body("Payment verification failed");
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (IllegalStateException e) {
-            return ResponseEntity.status(409).body(e.getMessage());
-        } catch (Exception e) {
-            log.error("Verify payment failed: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body("Verification error");
+    public ResponseEntity<Map<String, Object>> verify(@AuthenticationPrincipal AuthPrincipal me,
+                                                      @RequestParam String razorpayOrderId,
+                                                      @RequestParam String razorpayPaymentId,
+                                                      @RequestParam String razorpaySignature) {
+        PaymentService.Outcome o = payments.verify(me.id(), razorpayOrderId, razorpayPaymentId, razorpaySignature);
+        Map<String, Object> body = new LinkedHashMap<>();
+        if ("BOOKED".equals(o.status())) {
+            body.put("success", true);
+            body.put("bookingId", o.bookingId());
+            body.put("paymentId", o.paymentId());
+            body.put("amount", o.amount());
+            return ResponseEntity.ok(body);
         }
+        body.put("success", false);
+        body.put("status", o.status());
+        body.put("error", o.message());
+        return ResponseEntity.status(409).body(body);
+    }
+
+    @GetMapping("/admin/refund-issues")
+    public java.util.List<Map<String, Object>> refundIssues() {
+        return payments.refundIssues();
+    }
+
+    @PutMapping("/admin/{paymentId}/mark-refunded")
+    public Map<String, String> markRefunded(@PathVariable Long paymentId) {
+        payments.markRefunded(paymentId);
+        return Map.of("result", "REFUNDED");
+    }
+
+    /** Razorpay webhook. Configure in Razorpay Dashboard -> Webhooks with events payment.captured and order.paid. */
+    @PostMapping("/webhook")
+    public ResponseEntity<Void> webhook(@RequestBody String payload,
+                                        @RequestHeader(value = "X-Razorpay-Signature", required = false) String signature) {
+        payments.handleWebhook(payload, signature);
+        return ResponseEntity.ok().build();
     }
 }

@@ -1,70 +1,70 @@
-version: '3.8'
-
+# Local / single-host deployment. All secrets come from ./.env (see .env.example).
 services:
-  # MySQL Database
   mysql:
     image: mysql:8.0
-    container_name: project_mysql
+    container_name: devmentor_mysql
     environment:
-      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: devmentor
       MYSQL_USER: devmentor
-      MYSQL_PASSWORD: devmentor123
-    ports:
-      - "3306:3306"
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    # Not published to the host: only the backend can reach the database.
     volumes:
       - mysql_data:/var/lib/mysql
-    networks:
-      - app-network
+    networks: [app-network]
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
 
-  # Spring Boot Backend
   backend:
     build: ./backened
-    container_name: project_backend
+    container_name: devmentor_backend
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/devmentor
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/devmentor?serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: devmentor
-      SPRING_DATASOURCE_PASSWORD: devmentor123
-      JWT_SECRET: local-dev-secret-at-least-32-characters-long
-      JWT_EXPIRATION: 86400000
-      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:80,http://localhost
-      COOKIE_SECURE: "true"
-      COOKIE_SAME_SITE: Strict
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (32+ random chars) in .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
       RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       AGORA_APP_ID: ${AGORA_APP_ID:-}
       AGORA_APP_CERTIFICATE: ${AGORA_APP_CERTIFICATE:-}
-      AGORA_RTM_APP_ID: ${AGORA_RTM_APP_ID:-}
-      AGORA_RTM_APP_CERTIFICATE: ${AGORA_RTM_APP_CERTIFICATE:-}
+      MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     ports:
       - "8080:8080"
+    restart: unless-stopped
     depends_on:
       mysql:
         condition: service_healthy
-    networks:
-      - app-network
+    networks: [app-network]
 
-  # React Frontend
   frontend:
     build:
       context: ./frontened
       args:
-        REACT_APP_API_URL: http://localhost:8080/api
-        REACT_APP_RAZORPAY_KEY_ID: ${REACT_APP_RAZORPAY_KEY_ID:-}
-        REACT_APP_AGORA_APP_ID: ${REACT_APP_AGORA_APP_ID:-}
-    container_name: project_frontend
+        REACT_APP_API_URL: ${REACT_APP_API_URL:-http://localhost:8080/api}
+        REACT_APP_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+        REACT_APP_SUPPORT_PHONE: ${REACT_APP_SUPPORT_PHONE:-}
+    container_name: devmentor_frontend
     ports:
       - "80:80"
-    depends_on:
-      - backend
-    networks:
-      - app-network
+    restart: unless-stopped
+    depends_on: [backend]
+    networks: [app-network]
 
 volumes:
   mysql_data:

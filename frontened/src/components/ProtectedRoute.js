@@ -1,18 +1,22 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
-import { isAdmin, isLoggedIn } from '../utils/auth';
+import { Navigate, useLocation } from 'react-router-dom';
+import { dashboardPath, getCurrentUser } from '../utils/auth';
 
-function ProtectedRoute({ children, adminOnly = false }) {
-    // Login nahi hai
-    if (!isLoggedIn()) {
-        return <Navigate to="/login" replace />;
+/**
+ * Client-side guard for UX only: the backend enforces every permission.
+ * roles: optional list of roles allowed on this page.
+ */
+function ProtectedRoute({ children, roles }) {
+    const location = useLocation();
+    const user = getCurrentUser();
+
+    if (!user) {
+        const next = encodeURIComponent(location.pathname + location.search);
+        return <Navigate to={`/login?next=${next}`} replace />;
     }
-
-    // Admin only route
-    if (adminOnly && !isAdmin()) {
-        return <Navigate to="/" replace />;
+    if (roles && !roles.includes(user.role)) {
+        return <Navigate to={dashboardPath(user.role)} replace />;
     }
-
     return children;
 }
 
