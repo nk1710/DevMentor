@@ -5,10 +5,16 @@ export const BASE_URL = (process.env.REACT_APP_API_URL || 'http://localhost:8080
 /** Backend origin, e.g. https://api.example.com (BASE_URL without the trailing /api). */
 export const API_ORIGIN = BASE_URL.replace(/\/api$/, '');
 
+// Free hosting puts the backend to sleep when idle; waking it can take over a minute.
 const api = axios.create({
     baseURL: BASE_URL,
-    timeout: 30000
+    timeout: 90000
 });
+
+/** Starts waking the backend as soon as the site opens, so the first real request is fast. */
+export const wakeBackend = () => {
+    fetch(`${API_ORIGIN}/actuator/health`, { cache: 'no-store' }).catch(() => {});
+};
 
 api.interceptors.request.use((config) => {
     const token = getToken();
@@ -43,7 +49,7 @@ api.interceptors.response.use(
 export const errorMessage = (err, fallback = 'Something went wrong. Please try again.') => {
     if (!err?.response) {
         return err?.code === 'ECONNABORTED'
-            ? 'The server took too long to respond. Please try again.'
+            ? 'The server is starting up (it sleeps when nobody has used it for a while). Please try again in a minute.'
             : 'Cannot reach the server. Check your internet connection.';
     }
     const data = err.response.data;
